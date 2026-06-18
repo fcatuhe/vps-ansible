@@ -24,15 +24,18 @@
 - name: Install packages
   ansible.builtin.apt:
     name:
+      - apt-show-versions
       - apt-transport-https
       - build-essential
       - ca-certificates
       - curl
+      - debsums
       - duf
       - fail2ban
       - git
       - gnupg
       - htop
+      - needrestart
       - systemd-timesyncd
       - ufw
       - unattended-upgrades

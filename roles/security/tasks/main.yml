@@ -16,8 +16,35 @@
     - { key: "ChallengeResponseAuthentication", value: "no" }
     - { key: "GSSAPIAuthentication", value: "no" }
     - { key: "X11Forwarding", value: "no" }
+    - { key: "MaxAuthTries", value: "3" }
+    - { key: "MaxSessions", value: "4" }
+    - { key: "AllowAgentForwarding", value: "no" }
+    - { key: "AllowTcpForwarding", value: "no" }
+    - { key: "ClientAliveCountMax", value: "2" }
+    - { key: "LoginGraceTime", value: "30" }
+    - { key: "TCPKeepAlive", value: "no" }
   notify:
     - Restart ssh
+
+- name: Ensure local fail2ban configuration is present
+  ansible.builtin.copy:
+    dest: "/etc/fail2ban/jail.local"
+    content: |
+      # Managed by Ansible (vps-ansible role: security)
+      # Local overrides so package upgrades never clobber the config.
+      [DEFAULT]
+      bantime = 1h
+      findtime = 10m
+      maxretry = 5
+      backend = systemd
+
+      [sshd]
+      enabled = true
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Restart fail2ban
 
 - name: Update unattended-upgrades configuration to be more secure
   ansible.builtin.lineinfile:
