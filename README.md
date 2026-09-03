@@ -108,4 +108,4 @@ ssh -p 2222 root@<host>
 cryptroot-unlock
 ```
 
-`docs/encrypted-install/` documents how such a host is installed in the first place (Hetzner installimage, LUKS, dropbear).
+`docs/hetzner-full-disk-encryption/` documents how such a host is installed in the first place (Hetzner installimage, LUKS, dropbear).
