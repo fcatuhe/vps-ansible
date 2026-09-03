@@ -1,18 +1,39 @@
 ---
-- name: Ensure zram kernel module is available (Ubuntu)
-  apt:
-    name: "linux-modules-extra-{{ ansible_facts['kernel'] }}"
+# zram.ko lives in linux-modules-extra, which no meta package tracks, so it has to be
+# installed for the running kernel and for the one the next reboot will bring up.
+- name: Install the zram module for the running and the newest kernel (Ubuntu)
+  ansible.builtin.apt:
+    name: "{{ ['linux-modules-extra-' ~ ansible_facts['kernel'], 'linux-modules-extra-' ~ newest_kernel_release] | unique }}"
     state: present
     update_cache: true
   when: ansible_facts['distribution'] == "Ubuntu"
 
+- name: Let apt own the module packages of kernels that are neither running nor newest
+  ansible.builtin.shell:
+    cmd: |
+      set -o pipefail
+      stale=$(apt-mark showmanual |
+        grep -E '^linux-modules-extra-[0-9]' |
+        grep -v -- '{{ ansible_facts["kernel"] }}' |
+        grep -v -- '{{ newest_kernel_release }}' || true)
+      if [ -n "$stale" ]; then apt-mark auto $stale; else echo "nothing to release"; fi
+    executable: /bin/bash
+  register: stale_kernel_modules
+  changed_when: "'nothing to release' not in stale_kernel_modules.stdout"
+  when: ansible_facts['distribution'] == "Ubuntu"
+
+- name: Autoremove the kernel modules nothing depends on any more
+  ansible.builtin.apt:
+    autoremove: true
+  when: ansible_facts['distribution'] == "Ubuntu"
+
 - name: Install zram-tools
-  apt:
+  ansible.builtin.apt:
     name: zram-tools
     state: present
 
 - name: Configure zram swap
-  copy:
+  ansible.builtin.copy:
     dest: /etc/default/zramswap
     content: |
       # Compression algorithm (zstd = best ratio, lz4 = fastest)
@@ -22,10 +43,22 @@
     owner: root
     group: root
     mode: "0644"
-  notify: restart zramswap
+  notify: Restart zramswap
+
+# Sorts after Hetzner's own 99-hetzner.conf, which sets vm.swappiness=0 and would
+# otherwise leave the zram device unused.
+- name: Swap to zram before reclaiming
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/99-zram.conf
+    content: |
+      vm.swappiness={{ zram_swappiness }}
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload sysctl
 
 - name: Enable and start zramswap
-  systemd:
+  ansible.builtin.systemd:
     name: zramswap
     enabled: true
     state: started

@@ -1,0 +1,21 @@
+---
+dropbear_port: 2222
+dropbear_timeout: 300
+unlock_timeout: 60
+ssh_timeout: 300
+healthcheck_urls: []
+
+cryptroot_unlock_command:
+  - ssh
+  - -o
+  - BatchMode=yes
+  - -o
+  - ConnectTimeout=10
+  - -o
+  - StrictHostKeyChecking=no
+  - -o
+  - UserKnownHostsFile=/dev/null
+  - -p
+  - "{{ dropbear_port }}"
+  - "root@{{ ansible_host }}"
+  - cryptroot-unlock

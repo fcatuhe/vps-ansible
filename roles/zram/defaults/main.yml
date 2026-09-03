@@ -1,3 +1,4 @@
 ---
 zram_algorithm: zstd
 zram_percent: 50
+zram_swappiness: 100

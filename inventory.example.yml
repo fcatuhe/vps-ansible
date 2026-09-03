@@ -1,0 +1,51 @@
+---
+# Copy to inventory.yml (git-ignored) and fill in your own hosts.
+# Every key below is read by fleet.yml, there is nothing else to configure.
+
+all:
+  vars:
+    timezone: Etc/UTC
+    journal_max_use: 500M
+    # safe installs new dependencies but never removes a package, dist may remove
+    apt_upgrade: safe
+    security_autoupdate_reboot: false
+    security_autoupdate_reboot_time: "03:00"
+
+  children:
+    webservers:
+      vars:
+        docker: true
+        firewall_allow_web: true
+        # dist where the inventory owns the package list, safe where a human installs by hand
+        apt_upgrade: dist
+      hosts:
+        app:
+          ansible_host: 203.0.113.10
+          # asserted against the gathered facts, a drifted host fails the run
+          os: ubuntu-noble
+          apps: [app]
+          healthcheck_urls:
+            - https://app.example.com/up
+
+        encrypted-app:
+          ansible_host: 203.0.113.11
+          os: ubuntu-noble
+          apps: [encrypted-app]
+          # LUKS root unlocked through dropbear on port 2222 after a reboot
+          disk_encrypted: true
+          healthcheck_urls:
+            - https://encrypted-app.example.com/up
+
+    workstations:
+      hosts:
+        workstation:
+          ansible_host: 203.0.113.20
+          os: debian-trixie
+          docker: true
+          firewall_allow_web: false
+          # installs nodejs from the NodeSource apt repo
+          node_major: 24
+          extra_packages: [jq, zsh]
+          firewall_rules:
+            - { rule: allow, port: "5900", proto: tcp, from: 100.64.0.0/10, comment: "vnc tailnet only" }
+            - { rule: deny, port: "5900", proto: tcp, comment: "vnc deny non-tailnet" }

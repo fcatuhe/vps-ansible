@@ -1,0 +1,21 @@
+---
+- name: Set the timezone
+  community.general.timezone:
+    name: "{{ timezone }}"
+  notify:
+    - Restart cron
+
+- name: Cap the journal size
+  ansible.builtin.lineinfile:
+    path: /etc/systemd/journald.conf
+    regexp: '^#?SystemMaxUse='
+    line: "SystemMaxUse={{ journal_max_use }}"
+    insertafter: '^\[Journal\]'
+    mode: "0644"
+  notify:
+    - Restart journald
+
+- name: Vacuum the journal down to the cap
+  ansible.builtin.command: "journalctl --vacuum-size={{ journal_max_use }}"
+  register: journal_vacuum
+  changed_when: "'freed 0B' not in journal_vacuum.stdout + journal_vacuum.stderr"

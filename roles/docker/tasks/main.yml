@@ -1,6 +1,12 @@
 ---
 # See: https://docs.docker.com/engine/install/ubuntu/
 
+- name: Get dpkg architecture
+  ansible.builtin.command: dpkg --print-architecture
+  register: dpkg_arch
+  changed_when: false
+  check_mode: false
+
 - name: Ensure old versions of Docker are not installed
   ansible.builtin.apt:
     name:
@@ -15,30 +21,45 @@
       - runc
     state: absent
 
+- name: Ensure apt key is not present in trusted.gpg.d
+  ansible.builtin.file:
+    path: /etc/apt/trusted.gpg.d/docker.asc
+    state: absent
+
 - name: Create directory for Docker GPG key
   ansible.builtin.file:
     path: /etc/apt/keyrings
     state: directory
     mode: "0755"
 
+- name: Look for the Docker GPG key
+  ansible.builtin.stat:
+    path: /etc/apt/keyrings/docker.asc
+  register: docker_key
+
 - name: Add Docker GPG apt key
   ansible.builtin.get_url:
     url: "https://download.docker.com/linux/{{ ansible_facts['distribution'] | lower }}/gpg"
     dest: /etc/apt/keyrings/docker.asc
     mode: "0644"
-    force: false
-
-- name: Get dpkg architecture
-  ansible.builtin.command: dpkg --print-architecture
-  register: dpkg_arch
-  changed_when: false
+  when: not docker_key.stat.exists
 
 - name: Add Docker repository
-  ansible.builtin.apt_repository:
-    repo: "deb [arch={{ dpkg_arch.stdout }} signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/{{ ansible_facts['distribution'] | lower }} {{ ansible_facts['distribution_release'] }} stable"
+  ansible.builtin.deb822_repository:
+    name: docker
+    types: deb
+    uris: "https://download.docker.com/linux/{{ ansible_facts['distribution'] | lower }}"
+    suites: "{{ ansible_facts['distribution_release'] }}"
+    components: stable
+    architectures: "{{ dpkg_arch.stdout }}"
+    signed_by: /etc/apt/keyrings/docker.asc
     state: present
-    filename: docker
-    update_cache: true
+
+# Superseded by docker.sources above, and it can still carry a wrong-architecture entry.
+- name: Remove the one-line Docker repository
+  ansible.builtin.file:
+    path: /etc/apt/sources.list.d/docker.list
+    state: absent
 
 - name: Install Docker packages
   ansible.builtin.apt:
@@ -46,6 +67,24 @@
       - docker-ce
       - docker-ce-cli
       - containerd.io
+      - docker-buildx-plugin
+      - docker-compose-plugin
     state: present
+    update_cache: true
+
+- name: Configure the Docker daemon
+  ansible.builtin.template:
+    src: daemon.json.j2
+    dest: /etc/docker/daemon.json
+    owner: root
+    group: root
+    mode: "0644"
+    validate: dockerd --validate --config-file %s
   notify:
-    - Restart docker
+    - Reload docker
+
+- name: Ensure docker is running
+  ansible.builtin.service:
+    name: docker
+    state: started
+    enabled: true

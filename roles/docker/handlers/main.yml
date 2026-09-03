@@ -1,6 +1,5 @@
 ---
-- name: Restart docker
+- name: Reload docker
   ansible.builtin.service:
     name: docker
-    state: restarted
-    enabled: true
+    state: reloaded

@@ -1,14 +1,13 @@
 ---
-# Disable tmpfs on /tmp to avoid ENOSPC on RAM-constrained servers.
-# /tmp will use the root filesystem instead.
-
+# Disables tmpfs on /tmp to avoid ENOSPC on RAM-constrained servers: /tmp uses the root
+# filesystem instead, and only a reboot moves the running system over.
 - name: Mask tmp.mount to disable tmpfs on /tmp
-  systemd:
+  ansible.builtin.systemd_service:
     name: tmp.mount
     masked: true
   register: tmp_mount_masked
 
 - name: Flag reboot needed if tmp.mount was just masked
-  set_fact:
+  ansible.builtin.set_fact:
     reboot_needed: true
-  when: tmp_mount_masked.changed
+  when: tmp_mount_masked is changed

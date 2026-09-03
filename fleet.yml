@@ -1,0 +1,88 @@
+---
+- name: Configure the fleet
+  hosts: all
+  strategy: linear
+  serial: 1
+
+  pre_tasks:
+    - name: Assert the host runs the OS the inventory declares
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['distribution'] | lower ~ '-' ~ ansible_facts['distribution_release'] == os
+        fail_msg: >-
+          {{ inventory_hostname }} runs
+          {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}
+          ({{ ansible_facts['distribution_release'] }}), inventory says {{ os }}
+
+    - name: Look for dropbear in the initramfs
+      ansible.builtin.stat:
+        path: /etc/dropbear/initramfs
+      register: dropbear_initramfs
+
+    - name: Assert disk encryption matches the inventory
+      ansible.builtin.assert:
+        that:
+          - dropbear_initramfs.stat.exists == (disk_encrypted | default(false))
+        fail_msg: >-
+          {{ inventory_hostname }}
+          {{ 'has' if dropbear_initramfs.stat.exists else 'has no' }} dropbear initramfs,
+          inventory says disk_encrypted={{ disk_encrypted | default(false) }}
+
+    - name: Assert an encrypted host never reboots itself
+      ansible.builtin.assert:
+        that:
+          - not (disk_encrypted | default(false)) or not (security_autoupdate_reboot | bool)
+        fail_msg: >-
+          {{ inventory_hostname }} has an encrypted disk and would reboot unattended,
+          leaving it at the initramfs prompt until someone types the passphrase
+
+  tasks:
+    - name: Configure the base system
+      ansible.builtin.import_role:
+        name: system
+
+    - name: Install and configure Docker
+      ansible.builtin.import_role:
+        name: docker
+      when: docker | default(false)
+
+    # live-restore has to be loaded before the upgrade below restarts dockerd.
+    - name: Apply pending service changes before the package upgrade
+      ansible.builtin.meta: flush_handlers
+
+    - name: Install and upgrade packages
+      ansible.builtin.import_role:
+        name: packages
+
+    - name: Read the newest installed kernel
+      ansible.builtin.import_role:
+        name: kernel
+
+    - name: Install Node.js
+      ansible.builtin.import_role:
+        name: node
+      when: node_major is defined
+
+    - name: Configure the firewall
+      ansible.builtin.import_role:
+        name: firewall
+
+    - name: Harden the host
+      ansible.builtin.import_role:
+        name: security
+
+    - name: Configure compressed swap
+      ansible.builtin.import_role:
+        name: zram
+
+    - name: Disable tmpfs on /tmp
+      ansible.builtin.import_role:
+        name: tmpfs
+
+    # Handlers must run while the host is still up, not after it has rebooted.
+    - name: Apply pending service changes before the reboot check
+      ansible.builtin.meta: flush_handlers
+
+    - name: Reboot if the kernel asks for it
+      ansible.builtin.import_role:
+        name: reboot_if_needed

@@ -1,0 +1,4 @@
+---
+# safe installs new dependencies but never removes a package, dist may remove
+apt_upgrade: safe
+extra_packages: []

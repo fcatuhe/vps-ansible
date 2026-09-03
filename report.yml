@@ -1,0 +1,9 @@
+---
+- name: Describe the fleet in FLEET.md
+  hosts: all
+  strategy: linear
+  gather_facts: true
+
+  roles:
+    - kernel
+    - report

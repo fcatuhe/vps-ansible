@@ -1,0 +1,97 @@
+---
+- name: Check if a package asked for a reboot
+  ansible.builtin.stat:
+    path: /var/run/reboot-required
+  register: reboot_required_file
+
+- name: Count the apt package lists
+  ansible.builtin.shell:
+    cmd: ls /var/lib/apt/lists/ | grep -c '_Packages' || true
+    executable: /bin/bash
+  register: apt_lists
+  changed_when: false
+
+- name: Simulate the pending upgrades
+  ansible.builtin.command: apt-get -s dist-upgrade
+  register: pending_upgrades
+  changed_when: false
+
+- name: Count the upgrades a run would actually apply
+  ansible.builtin.shell:
+    cmd: "apt-get -s {{ 'dist-upgrade' if apt_upgrade | default('safe') == 'dist' else 'upgrade --with-new-pkgs' }} | grep -c '^Inst ' || true"
+    executable: /bin/bash
+  register: applied_upgrades
+  changed_when: false
+
+- name: Read the timezone
+  ansible.builtin.command: timedatectl show -p Timezone --value
+  register: host_timezone
+  changed_when: false
+
+- name: Read the journal size
+  ansible.builtin.command: journalctl --disk-usage
+  register: journal_usage
+  changed_when: false
+
+- name: Read the swap devices
+  ansible.builtin.command: swapon --show=NAME,SIZE,USED --noheadings
+  register: swap_devices
+  changed_when: false
+
+- name: Read the swappiness
+  ansible.builtin.command: sysctl -n vm.swappiness
+  register: swappiness
+  changed_when: false
+
+- name: Read the firewall rules
+  ansible.builtin.command: ufw status
+  register: ufw_status
+  changed_when: false
+
+- name: Read the fail2ban service state
+  ansible.builtin.command: systemctl is-active fail2ban
+  register: fail2ban_state
+  changed_when: false
+  failed_when: false
+
+- name: Read the fail2ban jails
+  ansible.builtin.shell:
+    cmd: fail2ban-client status | awk -F'\t' '/Jail list/ { print $2 }'
+    executable: /bin/bash
+  register: fail2ban_jails
+  changed_when: false
+  failed_when: false
+
+- name: Read the effective SSH configuration
+  ansible.builtin.shell:
+    cmd: sshd -T | grep -E '^(port|passwordauthentication|permitrootlogin|x11forwarding) '
+    executable: /bin/bash
+  register: sshd_effective
+  changed_when: false
+
+- name: Read the docker version
+  ansible.builtin.command: docker version --format '{{ '{{' }}.Server.Version{{ '}}' }}'
+  register: docker_version
+  changed_when: false
+  when: docker | default(false)
+
+- name: Read the running containers
+  ansible.builtin.command: docker ps --format '{{ '{{' }}.Names{{ '}}' }}\t{{ '{{' }}.Image{{ '}}' }}\t{{ '{{' }}.Status{{ '}}' }}'
+  register: containers
+  changed_when: false
+  when: docker | default(false)
+
+- name: Read the node version
+  ansible.builtin.command: node --version
+  register: node_version
+  changed_when: false
+  when: node_major is defined
+
+- name: Write FLEET.md
+  ansible.builtin.template:
+    src: fleet.md.j2
+    dest: "{{ playbook_dir }}/FLEET.md"
+    mode: "0644"
+  delegate_to: localhost
+  become: false
+  run_once: true

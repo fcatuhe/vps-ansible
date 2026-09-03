@@ -1,165 +1,111 @@
 # VPS Ansible
 
-Ansible playbook to provision and maintain a Linux server for deploying containerized apps.
+Ansible playbook that provisions and maintains a small fleet of Linux servers running containerized apps.
+
+One inventory file describes every machine, one playbook brings them all to that state, and a second playbook writes down what they actually look like.
 
 Based on [Kamal Ansible Manager](https://github.com/guillaumebriday/kamal-ansible-manager) by [Guillaume Briday](https://github.com/guillaumebriday).
 
 ## Compatibility
 
-**Operating Systems:**
-- Ubuntu (20.04+)
-- Debian (11+)
-
-**Architectures:**
-- AMD64 / x86_64
-- ARM64 / aarch64
-
-## What it does
-
-- **packages**: Installs essential packages (curl, git, htop, fail2ban, ufw, etc.), enables unattended upgrades, removes snap
-- **docker**: Installs Docker CE from official repo
-- **firewall**: Configures UFW (deny incoming, allow outgoing, rate-limit SSH, allow HTTP/HTTPS)
-- **security**: Hardens SSH config (no password auth, no root password login), configures auto-reboot for security updates
-- **zram**: Configures compressed swap in RAM (zstd, 50% of RAM)
-- **tmpfs**: Disables tmpfs on /tmp to avoid ENOSPC on RAM-constrained servers
-- **reboot_if_needed**: Reboots if kernel updates require it. Automatically detects encrypted disks (dropbear) and handles LUKS unlock with passphrase prompt and retry
+**Operating systems:** Ubuntu 20.04+, Debian 11+
+**Architectures:** amd64 / x86_64, arm64 / aarch64
 
 ## Prerequisites
 
-**macOS (Homebrew):**
 ```bash
-brew install ansible
+brew install ansible            # macOS
+sudo apt install ansible        # Debian/Ubuntu
 ```
 
-**Ubuntu/Debian:**
-```bash
-sudo apt update && sudo apt install ansible
-```
-
-**pip (any platform):**
-```bash
-pip install ansible
-```
-
-## Standalone usage
-
-1. Clone this repository:
-```bash
-git clone https://github.com/fcatuhe/vps-ansible.git
-cd vps-ansible
-```
-
-2. Create an `inventory` file with your server IP:
-```ini
-[webservers]
-your.server.ip.address
-```
-
-3. Install Ansible Galaxy requirements:
-```bash
-ansible-galaxy install -r requirements.yml
-```
-
-4. Run the playbook:
-```bash
-ansible-playbook playbook.yml
-```
-
-## Usage as a git submodule
-
-Add the submodule inside `.infra/vps-ansible/` of your project:
+## Usage
 
 ```bash
-cd your-project
-mkdir -p .infra/vps-ansible
-git submodule add https://github.com/fcatuhe/vps-ansible.git .infra/vps-ansible/vps-ansible
+ansible-galaxy install -r requirements.yml   # once
+cp inventory.example.yml inventory.yml
+$EDITOR inventory.yml
+
+ansible-playbook fleet.yml                     # everything, one host at a time
+ansible-playbook fleet.yml --limit app        # one host
+ansible-playbook fleet.yml --check --diff     # dry run, changes nothing
+ansible-playbook report.yml                   # write FLEET.md, changes nothing
 ```
 
-This creates the following structure:
+`fleet.yml` runs `serial: 1`, so a bad upgrade stops at the first host instead of taking the fleet with it.
 
-```
-.infra/
-  vps-ansible/
-    vps-ansible/          # ← submodule (this repo)
-    ansible.cfg           # ← symlink (see below)
-    inventory             # ← git-ignored
-    playbook.yml          # ← project-specific
-    .gitignore
-```
+`inventory.yml` and `FLEET.md` are git-ignored: they name real machines. `inventory.example.yml` is the template and doubles as the reference for every variable.
 
-### Setup
+Run `report.yml` before and after a run: `FLEET.md` is the fleet at a glance, including what a run would upgrade.
 
-Create the required files in `.infra/vps-ansible/`:
-
-**1. Symlink `ansible.cfg`** — Ansible only reads config from the current directory, so symlink to the submodule's:
+**Hosts with an encrypted disk are run on their own.** They stop the play to ask for the LUKS passphrase, so nothing else should be waiting behind them:
 
 ```bash
-cd .infra/vps-ansible
-ln -s vps-ansible/ansible.cfg ansible.cfg
+ansible-playbook fleet.yml --limit 'all:!encrypted-app'
+ansible-playbook fleet.yml --limit encrypted-app
 ```
 
-**2. Create `.gitignore`** to exclude the inventory file:
+## What it does
 
-```
-inventory
-```
+| Role | What |
+|---|---|
+| `system` | Timezone, journal size cap (the default is 10% of the disk) |
+| `docker` | Docker CE from the official repo, buildx and compose plugins, log rotation, live-restore. Runs **before** `packages`, so live-restore is loaded before an upgrade restarts the daemon |
+| `packages` | Base packages, apt upgrade, autoremove, unattended upgrades, per-host `extra_packages` |
+| `kernel` | Reads the newest installed kernel, which `zram` and `reboot_if_needed` both need |
+| `node` | Node.js from the NodeSource repo, when `node_major` is set |
+| `firewall` | ufw: deny incoming, allow outgoing, rate-limit SSH, optional HTTP/HTTPS, per-host `firewall_rules` |
+| `security` | SSH hardening, unattended-upgrades reboot policy |
+| `zram` | Compressed swap in RAM (zstd, 50%), swappiness so it is actually used |
+| `tmpfs` | Disables tmpfs on /tmp to avoid ENOSPC on RAM-constrained servers |
+| `reboot_if_needed` | Reboots when the running kernel is not the newest installed, unlocking LUKS through dropbear when needed |
 
-**3. Create `inventory`** with your server IP:
+`fleet.yml` asserts, before touching anything, that each host runs the OS the inventory declares and that its disk encryption matches. A host that drifts fails the run instead of being quietly reconfigured.
 
-```ini
-[webservers]
-your.server.ip.address
-```
+## Inventory
 
-**4. Create `playbook.yml`** with project-specific vars and role selection:
-
-```yaml
----
-- name: Provisioning webservers group
-  hosts: webservers
-  strategy: linear
-  vars:
-    security_autoupdate_reboot: "false"
-    security_autoupdate_reboot_time: "03:00"
-    # Allow HTTP/HTTPS traffic (default: false, SSH only)
-    # firewall_allow_web: true
-    # Optional: healthcheck URL checked after encrypted reboot
-    # healthcheck_url: "https://example.com/up"
-  roles:
-    - vps-ansible/roles/packages
-    - vps-ansible/roles/docker
-    - vps-ansible/roles/firewall
-    - vps-ansible/roles/security
-    - vps-ansible/roles/zram
-    - vps-ansible/roles/tmpfs
-    - vps-ansible/roles/reboot_if_needed
-```
-
-### Running
-
-```bash
-cd .infra/vps-ansible
-ansible-galaxy install -r vps-ansible/requirements.yml
-ansible-playbook playbook.yml
-```
-
-## Configuration
+Everything per-host lives in `inventory.yml`. See `inventory.example.yml` for the full shape.
 
 | Variable | Default | Description |
-|----------|---------|-------------|
-| `security_autoupdate_reboot` | `"false"` | Auto-reboot for security updates |
-| `security_autoupdate_reboot_time` | `"03:00"` | Reboot time if enabled (24h format) |
-| `firewall_allow_web` | `false` | Allow HTTP (80) and HTTPS (443) traffic |
-| `healthcheck_url` | _(undefined)_ | URL to check after encrypted reboot |
+|---|---|---|
+| `os` | _(required)_ | `ubuntu-noble`, `debian-trixie`, asserted against the facts |
+| `apps` | _(none)_ | Apps deployed on the host, reported in `FLEET.md` |
+| `docker` | `false` | Install and configure Docker |
+| `disk_encrypted` | `false` | LUKS root unlocked through dropbear on port 2222 |
+| `healthcheck_urls` | `[]` | Checked after a reboot |
+| `firewall_allow_web` | `false` | Allow HTTP (80) and HTTPS (443) |
+| `firewall_rules` | `[]` | Extra ufw rules: `{rule, port, proto, from, comment}` |
+| `extra_packages` | `[]` | Packages for that host only |
+| `apt_upgrade` | `safe` | `safe` is `apt-get upgrade --with-new-pkgs`, `dist` is `apt-get dist-upgrade` and may remove packages |
+| `node_major` | _(none)_ | Node.js major version from NodeSource |
+| `timezone` | `Etc/UTC` | |
+| `journal_max_use` | `500M` | Journal size cap |
+| `zram_swappiness` | `100` | Written to `/etc/sysctl.d/99-zram.conf` |
+| `security_autoupdate_reboot` | `false` | Auto-reboot for security updates |
+| `security_autoupdate_reboot_time` | `"03:00"` | Reboot time if enabled |
 
-### Encrypted disk (dropbear) support
+Packages installed outside the base list are declared in `extra_packages`, but their apt repository is not managed here (Tailscale, for one). On a rebuilt host, add the repo before the first run, or the run fails on the missing package.
 
-The `reboot_if_needed` role automatically detects if dropbear is installed (`/etc/dropbear/initramfs`). If present, it:
+Two limits worth knowing:
+
+- **The firewall role only adds.** Removing a rule from `firewall_rules` does not remove it from the host, and `firewall_allow_web: false` does not close 80/443 where they are already open. Delete by hand with `ufw delete`, then the inventory and the host agree again.
+- **The upgrade defaults to `apt-get upgrade --with-new-pkgs`, not `dist-upgrade`.** It installs new packages when a dependency needs them, but never removes one, so a package whose upgrade requires a removal stays behind. Set `apt_upgrade: dist` per host to converge fully, at the price of letting apt remove packages. `FLEET.md` reports both numbers, so a host where `safe` is holding something back says so.
+
+## Encrypted disk (dropbear)
+
+Hosts with `disk_encrypted: true` cannot reboot unattended. When `reboot_if_needed` decides a reboot is due it:
+
 1. Prompts for the LUKS passphrase
-2. Reboots the server
+2. Reboots
 3. Waits for dropbear on port 2222
-4. Unlocks the disk (with retry on wrong passphrase)
+4. Runs `cryptroot-unlock`, prompting again if the passphrase was wrong
 5. Waits for SSH on port 22
-6. Optionally checks `healthcheck_url`
+6. Checks `healthcheck_urls`
 
-No configuration needed — detection is automatic.
+If the wait times out, the host is sitting at the initramfs prompt with no SSH. Finish by hand:
+
+```bash
+ssh -p 2222 root@<host>
+cryptroot-unlock
+```
+
+`docs/encrypted-install/` documents how such a host is installed in the first place (Hetzner installimage, LUKS, dropbear).

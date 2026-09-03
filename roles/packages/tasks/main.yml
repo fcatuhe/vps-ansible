@@ -1,30 +1,16 @@
 ---
-- name: Get dpkg architecture
-  ansible.builtin.command: dpkg --print-architecture
-  register: dpkg_arch
-  changed_when: false
-
-- name: Ensure apt key is not present in trusted.gpg.d
-  ansible.builtin.file:
-    path: /etc/apt/trusted.gpg.d/docker.asc
-    state: absent
-
-- name: Ensure the repo referencing the previous trusted.gpg.d key is not present
-  ansible.builtin.apt_repository:
-    repo: "deb [arch={{ dpkg_arch.stdout }} signed-by=/etc/apt/trusted.gpg.d/docker.asc] https://download.docker.com/linux/{{ ansible_facts['distribution'] | lower }} {{ ansible_facts['distribution_release'] }} stable"
-    state: absent
-    filename: "docker"
-    update_cache: true
-
+# force_apt_get, or the module silently uses `aptitude safe-upgrade` on hosts that
+# happen to have aptitude installed and a different resolver on the ones that do not.
 - name: Upgrade packages
   ansible.builtin.apt:
     update_cache: true
-    upgrade: true
+    upgrade: "{{ apt_upgrade }}"
+    force_apt_get: true
+  register: apt_upgrade_result
 
 - name: Install packages
   ansible.builtin.apt:
     name:
-      - apt-transport-https
       - build-essential
       - ca-certificates
       - curl
@@ -33,7 +19,11 @@
       - git
       - gnupg
       - htop
+      - needrestart
+      - python3-debian
+      - rsync
       - systemd-timesyncd
+      - tmux
       - ufw
       - unattended-upgrades
       - vim
@@ -41,12 +31,22 @@
     update_cache: true
     autoremove: true
     autoclean: true
-  notify:
-    - Start fail2ban
+
+- name: Install host specific packages
+  ansible.builtin.apt:
+    name: "{{ extra_packages }}"
+    state: present
+  when: extra_packages | length > 0
 
 - name: Ensure systemd-timesyncd is enabled
   ansible.builtin.service:
     name: systemd-timesyncd
+    state: started
+    enabled: true
+
+- name: Ensure fail2ban is running
+  ansible.builtin.service:
+    name: fail2ban
     state: started
     enabled: true
 
@@ -57,3 +57,8 @@
       - snap
     state: absent
     purge: true
+
+- name: Empty the downloaded package cache
+  ansible.builtin.apt:
+    clean: true
+  when: apt_upgrade_result is changed

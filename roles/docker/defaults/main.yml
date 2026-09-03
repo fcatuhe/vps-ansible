@@ -1,0 +1,5 @@
+---
+docker_log_max_size: 10m
+docker_log_max_file: "3"
+# keeps containers running while the daemon restarts under an apt upgrade
+docker_live_restore: true

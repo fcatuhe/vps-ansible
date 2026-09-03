@@ -25,6 +25,15 @@
     - '443'
   when: firewall_allow_web
 
+- name: Apply host specific rules
+  community.general.ufw:
+    rule: "{{ item.rule }}"
+    port: "{{ item.port }}"
+    proto: "{{ item.proto | default('tcp') }}"
+    from_ip: "{{ item['from'] | default('any') }}"
+    comment: "{{ item.comment | default(omit) }}"
+  loop: "{{ firewall_rules | default([]) }}"
+
 - name: Enable ufw
   community.general.ufw:
     state: enabled
