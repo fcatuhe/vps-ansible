@@ -1,0 +1,3 @@
+---
+# root stays open until a run has logged in as the admin user, so the bootstrap run cannot lock itself out
+security_permit_root_login: "{{ 'no' if admin_user is defined and ansible_user | default('root') == admin_user else 'prohibit-password' }}"

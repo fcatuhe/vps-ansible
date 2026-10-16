@@ -64,6 +64,7 @@
         timeout: "{{ dropbear_timeout }}"
         search_regex: SSH
       delegate_to: localhost
+      become: false
 
     # A successful unlock drops the dropbear session, so the only reliable proof is
     # port 22 answering, not the exit status of the ssh command.
@@ -75,6 +76,7 @@
             stdin: "{{ luks_passphrase }}"
             stdin_add_newline: false
           delegate_to: localhost
+          become: false
           changed_when: true
           failed_when: false
           no_log: true
@@ -86,6 +88,7 @@
             delay: 1
             timeout: "{{ unlock_timeout }}"
           delegate_to: localhost
+          become: false
       rescue:
         - name: Prompt for passphrase again (the disk did not unlock)
           ansible.builtin.pause:
@@ -105,6 +108,7 @@
             stdin: "{{ luks_retry.user_input }}"
             stdin_add_newline: false
           delegate_to: localhost
+          become: false
           changed_when: true
           failed_when: false
           no_log: true
@@ -116,6 +120,7 @@
             delay: 1
             timeout: "{{ ssh_timeout }}"
           delegate_to: localhost
+          become: false
 
     - name: Wait until Ansible can talk to the host again
       ansible.builtin.wait_for_connection:
@@ -135,6 +140,7 @@
       retries: 30
       delay: 5
       delegate_to: localhost
+      become: false
       failed_when: false
       loop: "{{ healthcheck_urls }}"
 

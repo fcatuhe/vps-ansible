@@ -36,6 +36,14 @@
           {{ inventory_hostname }} has an encrypted disk and would reboot unattended,
           leaving it at the initramfs prompt until someone types the passphrase
 
+    - name: Assert the admin user has a key to log in with
+      ansible.builtin.assert:
+        that:
+          - admin_user is not defined or admin_authorized_keys | default([]) | length > 0
+        fail_msg: >-
+          {{ inventory_hostname }} sets admin_user without admin_authorized_keys,
+          nobody could log in once root login is closed
+
   tasks:
     - name: Configure the base system
       ansible.builtin.import_role:
@@ -53,6 +61,11 @@
     - name: Install and upgrade packages
       ansible.builtin.import_role:
         name: packages
+
+    - name: Create the admin user
+      ansible.builtin.import_role:
+        name: admin_user
+      when: admin_user is defined
 
     - name: Read the newest installed kernel
       ansible.builtin.import_role:

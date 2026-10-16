@@ -51,10 +51,11 @@ ansible-playbook fleet.yml --limit encrypted-app
 | `system` | Timezone, journal size cap (the default is 10% of the disk) |
 | `docker` | Docker CE from the official repo, buildx and compose plugins, log rotation, live-restore. Runs **before** `packages`, so live-restore is loaded before an upgrade restarts the daemon |
 | `packages` | Base packages, apt upgrade, autoremove, unattended upgrades, per-host `extra_packages` |
+| `admin_user` | Login user with passwordless sudo, in the `docker` group when Docker is managed, `authorized_keys` written from the inventory, when `admin_user` is set |
 | `kernel` | Reads the newest installed kernel, which `zram` and `reboot_if_needed` both need |
 | `node` | Node.js from the NodeSource repo, when `node_major` is set |
 | `firewall` | ufw: deny incoming, allow outgoing, rate-limit SSH, optional HTTP/HTTPS, per-host `firewall_rules` |
-| `security` | SSH hardening, unattended-upgrades reboot policy |
+| `security` | SSH hardening, root login closed once a run logs in as `admin_user`, unattended-upgrades reboot policy |
 | `zram` | Compressed swap in RAM (zstd, 50%), swappiness so it is actually used |
 | `tmpfs` | Disables tmpfs on /tmp to avoid ENOSPC on RAM-constrained servers |
 | `reboot_if_needed` | Reboots when the running kernel is not the newest installed, unlocking LUKS through dropbear when needed |
@@ -68,6 +69,8 @@ Everything per-host lives in `inventory.yml`. See `inventory.example.yml` for th
 | Variable | Default | Description |
 |---|---|---|
 | `os` | _(required)_ | `ubuntu-noble`, `debian-trixie`, asserted against the facts |
+| `admin_user` | _(none)_ | Login user created on the host, root login is closed once a run logs in as it |
+| `admin_authorized_keys` | _(required with `admin_user`)_ | Public keys of `admin_user`, written whole: a key removed here is revoked |
 | `apps` | _(none)_ | Apps deployed on the host, reported in `FLEET.md` |
 | `docker` | `false` | Install and configure Docker |
 | `disk_encrypted` | `false` | LUKS root unlocked through dropbear on port 2222 |
@@ -89,6 +92,19 @@ Two limits worth knowing:
 
 - **The firewall role only adds.** Removing a rule from `firewall_rules` does not remove it from the host, and `firewall_allow_web: false` does not close 80/443 where they are already open. Delete by hand with `ufw delete`, then the inventory and the host agree again.
 - **The upgrade defaults to `apt-get upgrade --with-new-pkgs`, not `dist-upgrade`.** It installs new packages when a dependency needs them, but never removes one, so a package whose upgrade requires a removal stays behind. Set `apt_upgrade: dist` per host to converge fully, at the price of letting apt remove packages. `FLEET.md` reports both numbers, so a host where `safe` is holding something back says so.
+
+## Admin user
+
+A host with `admin_user` set is reached as that user instead of root: set `ansible_user` to the same name and `ansible_become: true` beside it. Kamal deploys as that user too (`ssh.user` in the app's `config/deploy.yml`), which works because it is in the `docker` group.
+
+A fresh host only has root, with the key chosen at install. Bootstrap it once as root:
+
+```bash
+ansible-playbook fleet.yml --limit workstation -e ansible_user=root   # creates the user, root stays open
+ansible-playbook fleet.yml --limit workstation                        # logs in as the user, closes root
+```
+
+Root login closes only on a run that logged in as `admin_user`, so a missing or wrong key fails the second run instead of locking the host. After it, `-e ansible_user=root` no longer connects: getting back in as root is the provider's console or rescue system.
 
 ## Encrypted disk (dropbear)
 

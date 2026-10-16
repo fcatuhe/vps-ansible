@@ -9,7 +9,7 @@
     mode: "0644"
   loop:
     - { key: "PasswordAuthentication", value: "no" }
-    - { key: "PermitRootLogin", value: "prohibit-password" }
+    - { key: "PermitRootLogin", value: "{{ security_permit_root_login }}" }
     - { key: "Port", value: "22" }
     - { key: "UseDNS", value: "no" }
     - { key: "PermitEmptyPasswords", value: "no" }

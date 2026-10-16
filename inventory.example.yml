@@ -41,6 +41,12 @@ all:
         workstation:
           ansible_host: 203.0.113.20
           os: debian-trixie
+          # created by the admin_user role, root login closes once a run logs in as it
+          admin_user: debian
+          admin_authorized_keys:
+            - ssh-ed25519 AAAA... you@laptop
+          ansible_user: debian
+          ansible_become: true
           docker: true
           firewall_allow_web: false
           # installs nodejs from the NodeSource apt repo
