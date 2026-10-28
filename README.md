@@ -50,7 +50,7 @@ ansible-playbook fleet.yml --limit encrypted-app
 |---|---|
 | `system` | Timezone, journal size cap (the default is 10% of the disk) |
 | `docker` | Docker CE from the official repo, buildx and compose plugins, log rotation, live-restore. Runs **before** `packages`, so live-restore is loaded before an upgrade restarts the daemon |
-| `packages` | Base packages, apt upgrade, autoremove, unattended upgrades, per-host `extra_packages` |
+| `packages` | Base packages, apt upgrade, autoremove, unattended upgrades, per-host `apt_repositories` and `extra_packages` |
 | `admin_user` | Login user with passwordless sudo, in the `docker` group when Docker is managed, `authorized_keys` written from the inventory, when `admin_user` is set |
 | `kernel` | Reads the newest installed kernel, which `zram` and `reboot_if_needed` both need |
 | `node` | Node.js from the NodeSource repo, when `node_major` is set |
@@ -78,6 +78,7 @@ Everything per-host lives in `inventory.yml`. See `inventory.example.yml` for th
 | `firewall_allow_web` | `false` | Allow HTTP (80) and HTTPS (443) |
 | `firewall_rules` | `[]` | Extra ufw rules: `{rule, port, proto, from, comment}` |
 | `extra_packages` | `[]` | Packages for that host only |
+| `apt_repositories` | `[]` | apt repositories for that host only: `{name, uris, suites, components, signed_by}`, `components` defaults to `main` |
 | `apt_upgrade` | `safe` | `safe` is `apt-get upgrade --with-new-pkgs`, `dist` is `apt-get dist-upgrade` and may remove packages |
 | `node_major` | _(none)_ | Node.js major version from NodeSource |
 | `timezone` | `Etc/UTC` | |
@@ -86,7 +87,7 @@ Everything per-host lives in `inventory.yml`. See `inventory.example.yml` for th
 | `security_autoupdate_reboot` | `false` | Auto-reboot for security updates |
 | `security_autoupdate_reboot_time` | `"03:00"` | Reboot time if enabled |
 
-Packages installed outside the base list are declared in `extra_packages`, but their apt repository is not managed here (Tailscale, for one). On a rebuilt host, add the repo before the first run, or the run fails on the missing package.
+Packages installed outside the base list are declared in `extra_packages`, and a package from a third-party repository gets that repository in `apt_repositories`. Declare each repository in one place only. A host whose dotfiles run `mise bootstrap` may add its own, such as Tailscale in `/etc/apt/sources.list.d/mise-tailscale.sources`, and apt refuses two sources for the same URL signed by different keyrings.
 
 Two limits worth knowing:
 

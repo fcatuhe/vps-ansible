@@ -51,7 +51,10 @@ all:
           firewall_allow_web: false
           # installs nodejs from the NodeSource apt repo
           node_major: 24
-          extra_packages: [jq, zsh]
+          extra_packages: [jq, mise, zsh]
+          # added before extra_packages, signed_by is the key URL
+          apt_repositories:
+            - { name: mise, uris: https://mise.jdx.dev/deb, suites: stable, signed_by: https://mise.jdx.dev/gpg-key.pub }
           firewall_rules:
             - { rule: allow, port: "5900", proto: tcp, from: 100.64.0.0/10, comment: "vnc tailnet only" }
             - { rule: deny, port: "5900", proto: tcp, comment: "vnc deny non-tailnet" }

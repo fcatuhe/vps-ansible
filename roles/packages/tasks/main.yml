@@ -33,10 +33,23 @@
     autoremove: true
     autoclean: true
 
+# After the base packages, which bring the python3-debian this module needs.
+- name: Add host specific apt repositories
+  ansible.builtin.deb822_repository:
+    name: "{{ item.name }}"
+    types: deb
+    uris: "{{ item.uris }}"
+    suites: "{{ item.suites }}"
+    components: "{{ item.components | default('main') }}"
+    signed_by: "{{ item.signed_by }}"
+  loop: "{{ apt_repositories }}"
+  register: apt_repositories_result
+
 - name: Install host specific packages
   ansible.builtin.apt:
     name: "{{ extra_packages }}"
     state: present
+    update_cache: "{{ apt_repositories_result is changed }}"
   when: extra_packages | length > 0
 
 - name: Ensure systemd-timesyncd is enabled
