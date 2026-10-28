@@ -57,6 +57,8 @@ all:
             - { name: mise, uris: https://mise.jdx.dev/deb, suites: stable, signed_by: https://mise.jdx.dev/gpg-key.pub }
           # upgraded daily by unattended-upgrades, the Origin field comes from apt-cache policy
           security_autoupdate_origins: ["origin=mise repository", "origin=Tailscale"]
+          # unattended-upgrades starts within the hour after
+          security_autoupdate_time: "03:00 Europe/Paris"
           firewall_rules:
             - { rule: allow, port: "5900", proto: tcp, from: 100.64.0.0/10, comment: "vnc tailnet only" }
             - { rule: deny, port: "5900", proto: tcp, comment: "vnc deny non-tailnet" }

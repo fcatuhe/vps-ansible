@@ -48,3 +48,31 @@
     path: /etc/apt/apt.conf.d/51unattended-upgrades-origins
     state: absent
   when: security_autoupdate_origins | length == 0
+
+- name: Create the unattended-upgrades timer drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/apt-daily-upgrade.timer.d
+    state: directory
+    mode: "0755"
+  when: security_autoupdate_time is defined
+
+# The empty OnCalendar clears Debian's 06:00, its RandomizedDelaySec=60m still applies.
+- name: Schedule unattended-upgrades at the host specific time
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/apt-daily-upgrade.timer.d/time.conf
+    content: |
+      [Timer]
+      OnCalendar=
+      OnCalendar=*-*-* {{ security_autoupdate_time }}
+    mode: "0644"
+  when: security_autoupdate_time is defined
+  notify:
+    - Restart the unattended-upgrades timer
+
+- name: Remove the host specific unattended-upgrades time when none is declared
+  ansible.builtin.file:
+    path: /etc/systemd/system/apt-daily-upgrade.timer.d/time.conf
+    state: absent
+  when: security_autoupdate_time is not defined
+  notify:
+    - Restart the unattended-upgrades timer
