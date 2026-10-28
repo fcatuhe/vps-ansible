@@ -29,3 +29,22 @@
   loop:
     - { key: "Unattended-Upgrade::Automatic-Reboot", value: "{{ security_autoupdate_reboot | bool | lower }}" }
     - { key: "Unattended-Upgrade::Automatic-Reboot-Time", value: "{{ security_autoupdate_reboot_time }}" }
+
+# A separate file, since apt appends Origins-Pattern lists across files and 50unattended-upgrades belongs to the package.
+- name: Let unattended-upgrades install from the host specific origins
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/51unattended-upgrades-origins
+    content: |
+      Unattended-Upgrade::Origins-Pattern {
+      {% for origin in security_autoupdate_origins %}
+          "{{ origin }}";
+      {% endfor %}
+      };
+    mode: "0644"
+  when: security_autoupdate_origins | length > 0
+
+- name: Remove the host specific origins when none are declared
+  ansible.builtin.file:
+    path: /etc/apt/apt.conf.d/51unattended-upgrades-origins
+    state: absent
+  when: security_autoupdate_origins | length == 0

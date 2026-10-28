@@ -55,6 +55,8 @@ all:
           # added before extra_packages, signed_by is the key URL
           apt_repositories:
             - { name: mise, uris: https://mise.jdx.dev/deb, suites: stable, signed_by: https://mise.jdx.dev/gpg-key.pub }
+          # upgraded daily by unattended-upgrades, the Origin field comes from apt-cache policy
+          security_autoupdate_origins: ["origin=mise repository", "origin=Tailscale"]
           firewall_rules:
             - { rule: allow, port: "5900", proto: tcp, from: 100.64.0.0/10, comment: "vnc tailnet only" }
             - { rule: deny, port: "5900", proto: tcp, comment: "vnc deny non-tailnet" }

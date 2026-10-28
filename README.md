@@ -86,6 +86,7 @@ Everything per-host lives in `inventory.yml`. See `inventory.example.yml` for th
 | `zram_swappiness` | `100` | Written to `/etc/sysctl.d/99-zram.conf` |
 | `security_autoupdate_reboot` | `false` | Auto-reboot for security updates |
 | `security_autoupdate_reboot_time` | `"03:00"` | Reboot time if enabled |
+| `security_autoupdate_origins` | `[]` | apt origins unattended-upgrades installs from besides Debian's, as `origin=<Origin>` patterns, such as a repository in `apt_repositories` |
 
 Packages installed outside the base list are declared in `extra_packages`, and a package from a third-party repository gets that repository in `apt_repositories`. Declare each repository in one place only. A host whose dotfiles run `mise bootstrap` may add its own, such as Tailscale in `/etc/apt/sources.list.d/mise-tailscale.sources`, and apt refuses two sources for the same URL signed by different keyrings.
 
